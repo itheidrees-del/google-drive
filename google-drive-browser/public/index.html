@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Google Drive Browser</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f8f9fa;
+            color: #202124;
+            line-height: 1.6;
+            padding: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .header h1 {
+            color: #1a73e8;
+            margin-bottom: 10px;
+        }
+
+        .container {
+            display: grid;
+            gap: 20px;
+        }
+
+        .files-container {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .breadcrumb {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 20px;
+            padding: 10px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            flex-wrap: wrap;
+        }
+
+        .breadcrumb-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+            padding: 5px 10px;
+            border-radius: 6px;
+            transition: background 0.2s;
+        }
+
+        .breadcrumb-item:hover {
+            background: #e8f0fe;
+        }
+
+        .breadcrumb-separator {
+            color: #5f6368;
+        }
+
+        .file-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 15px;
+        }
+
+        .file-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            border: 2px solid transparent;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: center;
+            background: #f8f9fa;
+        }
+
+        .file-item:hover {
+            border-color: #1a73e8;
+            background: #e8f0fe;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .file-icon {
+            font-size: 48px;
+            margin-bottom: 10px;
+        }
+
+        .file-name {
+            font-weight: 500;
+            word-break: break-word;
+            max-width: 100%;
+        }
+
+        .folder {
+            color: #1a73e8;
+        }
+
+        .file {
+            color: #34a853;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            font-size: 18px;
+            color: #5f6368;
+        }
+
+        .error {
+            background: #fce8e6;
+            color: #c5221f;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 10px 0;
+            text-align: center;
+        }
+
+        .file-info {
+            font-size: 12px;
+            color: #5f6368;
+            margin-top: 5px;
+        }
+
+        @media (max-width: 768px) {
+            .file-grid {
+                grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+                gap: 10px;
+            }
+            
+            .file-item {
+                padding: 15px;
+            }
+            
+            .file-icon {
+                font-size: 36px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .file-grid {
+                grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            }
+            
+            body {
+                padding: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📁 Google Drive Browser</h1>
+        <p>Browse your shared Google Drive files securely</p>
+    </div>
+
+    <div class="container">
+        <div class="files-container">
+            <div class="breadcrumb" id="breadcrumb">
+                <div class="breadcrumb-item" onclick="loadFolder('root')">
+                    <span>🏠</span>
+                    <span>Home</span>
+                </div>
+            </div>
+            
+            <div id="loading" class="loading">
+                Loading your files...
+            </div>
+            
+            <div id="error" class="error" style="display: none;"></div>
+            
+            <div class="file-grid" id="fileGrid"></div>
+        </div>
+    </div>
+
+    <script>
+        let currentFolder = 'root';
+        let folderHistory = [{ id: 'root', name: 'Home' }];
+
+        // Load files when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            loadFolder('root');
+        });
+
+        // Load files from a specific folder
+        async function loadFolder(folderId = 'root', folderName = 'Home') {
+            try {
+                // Show loading
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('error').style.display = 'none';
+                document.getElementById('fileGrid').innerHTML = '';
+
+                // Update current folder
+                currentFolder = folderId;
+
+                // Update breadcrumb if it's a new folder
+                if (folderId !== 'root') {
+                    const existingIndex = folderHistory.findIndex(f => f.id === folderId);
+                    if (existingIndex === -1) {
+                        folderHistory.push({ id: folderId, name: folderName });
+                    } else {
+                        folderHistory = folderHistory.slice(0, existingIndex + 1);
+                    }
+                } else {
+                    folderHistory = [{ id: 'root', name: 'Home' }];
+                }
+
+                updateBreadcrumb();
+
+                // Fetch files from API
+                const response = await fetch(`/api/list?folderId=${folderId}`);
+                const data = await response.json();
+
+                if (!data.success) {
+                    throw new Error(data.error);
+                }
+
+                // Display files
+                displayFiles(data.files);
+
+            } catch (error) {
+                console.error('Error loading folder:', error);
+                document.getElementById('error').style.display = 'block';
+                document.getElementById('error').innerHTML = `
+                    Error loading files: ${error.message}
+                    <br><small>Make sure you shared your Drive folder with the service account.</small>
+                `;
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+
+        // Update breadcrumb navigation
+        function updateBreadcrumb() {
+            const breadcrumb = document.getElementById('breadcrumb');
+            breadcrumb.innerHTML = '';
+
+            folderHistory.forEach((folder, index) => {
+                const item = document.createElement('div');
+                item.className = 'breadcrumb-item';
+                item.onclick = () => loadFolder(folder.id, folder.name);
+
+                const icon = index === 0 ? '🏠' : '📁';
+                item.innerHTML = `
+                    <span>${icon}</span>
+                    <span>${folder.name}</span>
+                `;
+
+                breadcrumb.appendChild(item);
+
+                // Add separator if not last item
+                if (index < folderHistory.length - 1) {
+                    const separator = document.createElement('div');
+                    separator.className = 'breadcrumb-separator';
+                    separator.innerHTML = '›';
+                    breadcrumb.appendChild(separator);
+                }
+            });
+        }
+
+        // Display files in the grid
+        function displayFiles(files) {
+            const fileGrid = document.getElementById('fileGrid');
+            
+            if (!files || files.length === 0) {
+                fileGrid.innerHTML = '<div class="loading">No files found in this folder.</div>';
+                return;
+            }
+
+            fileGrid.innerHTML = files.map(file => {
+                const isFolder = file.mimeType === 'application/vnd.google-apps.folder';
+                const icon = isFolder ? '📁' : getFileIcon(file.name);
+                
+                return `
+                    <div class="file-item ${isFolder ? 'folder' : 'file'}" 
+                         onclick="${isFolder ? `loadFolder('${file.id}', '${file.name.replace(/'/g, "\\'")}')` : `downloadFile('${file.id}', '${file.name.replace(/'/g, "\\'")}')`}">
+                        <div class="file-icon">${icon}</div>
+                        <div class="file-name">${file.name}</div>
+                        <div class="file-info">${isFolder ? 'Folder' : getFileType(file.name)}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Get appropriate icon for file type
+        function getFileIcon(filename) {
+            const ext = filename.split('.').pop().toLowerCase();
+            const icons = {
+                pdf: '📕',
+                doc: '📄', docx: '📄',
+                xls: '📊', xlsx: '📊',
+                ppt: '📽️', pptx: '📽️',
+                jpg: '🖼️', jpeg: '🖼️', png: '🖼️', gif: '🖼️',
+                mp4: '🎬', avi: '🎬', mov: '🎬',
+                mp3: '🎵', wav: '🎵',
+                zip: '📦', rar: '📦'
+            };
+            return icons[ext] || '📄';
+        }
+
+        // Get file type for display
+        function getFileType(filename) {
+            const ext = filename.split('.').pop().toLowerCase();
+            const types = {
+                pdf: 'PDF',
+                doc: 'Word', docx: 'Word',
+                xls: 'Excel', xlsx: 'Excel',
+                ppt: 'PowerPoint', pptx: 'PowerPoint',
+                jpg: 'Image', jpeg: 'Image', png: 'Image', gif: 'Image',
+                mp4: 'Video', avi: 'Video', mov: 'Video',
+                mp3: 'Audio', wav: 'Audio',
+                zip: 'Archive', rar: 'Archive'
+            };
+            return types[ext] || 'File';
+        }
+
+        // Download file
+        function downloadFile(fileId, fileName) {
+            window.open(`https://drive.google.com/uc?id=${fileId}&export=download`, '_blank');
+        }
+    </script>
+</body>
+</html>
